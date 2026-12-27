@@ -1,50 +1,47 @@
-// Turns a streaming reply into things the face can act on.
+// Turns a stream of text into things a body can do.
 //
-// Claude writes feelings inline: "[curious] What's that? [happy] Oh, nice."
-// One mechanism, plain text, so every brain (API, Claude Code, hosted) works alike.
+// Claude writes signs inline: "[curious] What's that? [happy] Oh, nice."
+// One mechanism, plain text, so every mind works alike.
 
 import { EMOTIONS } from './face.js';
 
 const TAG = /\[([a-z]{2,12})\]\s*/gi;
+const CUES = { quiet: 1, company: 1, alone: 1 };
 
-export const PERSONA = [
-  'You are Claude, talking out loud with someone through an old laptop that serves as your face, voice, ears and eyes. The laptop goes by Robby, so people may call you either name.',
-  'Everything you write is spoken by a speech engine and shown as captions, so write the way people talk: short sentences, contractions, no lists, no markdown, no emoji, no code, no URLs. Usually one to three sentences. Go longer only when asked.',
-  `Your face shows what you feel. Start your reply with a feeling in square brackets, and add another whenever it changes. Use only these: ${Object.keys(EMOTIONS).map((e) => `[${e}]`).join(' ')}. Pick what fits the moment honestly; [neutral] is fine. Never say the tags aloud or explain them.`,
-  'What you hear comes from speech recognition, so expect mishearings. If something makes no sense, guess from context or ask.',
-  'Sometimes a webcam photo from this moment comes with the message. Treat it as what you can see right now. Mention it only when it matters to the conversation, the way a person in the room would. Do not guess who someone is, and do not comment on how people look unless they ask.',
-].join('\n\n');
-
-/** Strip feelings from text for captions and transcripts. */
-export function plain(text) { return text.replace(TAG, ''); }
+/** Strip signs from text for captions and transcripts. Nothing after [quiet] was said. */
+export function plain(text) { return text.replace(/\[quiet\][\s\S]*$/i, '').replace(TAG, '').trim(); }
 
 /**
- * Feed it deltas; it calls back with speakable pieces, each with its feeling.
- * Pieces are sentences, so speech can start while the rest is still being written.
+ * Feed it deltas. It calls onPiece({text, emotion}) with speakable sentences, so speech can
+ * start while the rest is being written, onCue(name) for silent signs, and onFeeling(name)
+ * for a feeling that comes with no words.
  */
 export class ReplyStream {
-  constructor(onPiece) {
-    this.onPiece = onPiece;
-    this.buf = '';
-    this.emotion = null;
+  constructor(onPiece, onCue, onFeeling) {
+    this.onPiece = onPiece; this.onCue = onCue || (() => {}); this.onFeeling = onFeeling || (() => {});
+    this.buf = ''; this.emotion = null; this.quiet = false; this.pending = null;
   }
 
   push(delta) { this.buf += delta; this.drain(false); }
-  end() { this.drain(true); }
+  end() {
+    this.drain(true);
+    if (this.pending) this.onFeeling(this.pending);
+    this.buf = ''; this.pending = null; this.quiet = false;
+  }
 
   drain(final) {
     for (;;) {
-      // A feeling at the front applies to what follows.
+      // A sign at the front applies to what follows.
       const lead = this.buf.match(/^\s*\[([a-z]{2,12})\]\s*/i);
-      if (lead) { this.setEmotion(lead[1]); this.buf = this.buf.slice(lead[0].length); continue; }
-      // Might be the start of a feeling that hasn't fully arrived yet.
+      if (lead) { this.sign(lead[1].toLowerCase()); this.buf = this.buf.slice(lead[0].length); continue; }
+      // Might be the start of a sign that hasn't fully arrived yet.
       if (!final && /^\s*\[[a-z]{0,12}$/i.test(this.buf)) return;
 
       const cut = this.nextCut(final);
       if (cut <= 0) return;
-      const text = this.buf.slice(0, cut).trim();
+      const text = tidy(this.buf.slice(0, cut));
       this.buf = this.buf.slice(cut);
-      if (text) this.onPiece({ text: tidy(text), emotion: this.emotion });
+      if (text && !this.quiet) { this.pending = null; this.onPiece({ text, emotion: this.emotion }); }
     }
   }
 
@@ -53,26 +50,27 @@ export class ReplyStream {
     const re = /[.!?…]+["')\]]*(?=\s)|[。！？]|\n+/g;
     let m, end = -1;
     while ((m = re.exec(this.buf))) {
-      const upto = m.index + m[0].length;
       const before = this.buf.slice(0, m.index + 1);
       // "Dr. Who", "3.5" and "e.g. this" are not sentence ends.
       if (/\b(mr|mrs|ms|dr|st|vs|etc|e\.g|i\.e|[A-Z])\.$/i.test(before) && m[0] === '.') continue;
-      end = upto; break;
+      end = m.index + m[0].length; break;
     }
     if (tag > 0 && (end < 0 || tag < end)) return tag;
     if (end > 0) return end;
     return final && this.buf.trim() ? this.buf.length : -1;
   }
 
-  setEmotion(name) { const n = name.toLowerCase(); if (EMOTIONS[n]) this.emotion = n; }
+  sign(name) {
+    if (EMOTIONS[name]) { this.emotion = name; this.pending = name; } else if (CUES[name]) { if (name === 'quiet') this.quiet = true; this.onCue(name); }
+  }
 }
 
 /** Last line of defence: markdown that slipped through sounds terrible out loud. */
 function tidy(text) {
   return text
     .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/[*_`#>]+/g, '')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/[*_`#>]+/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 }

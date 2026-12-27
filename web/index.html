@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Robby</title>
-<meta name="claude:search" content="Robby, an animated face for Claude that you can talk to. It listens through the microphone, looks through the webcam, answers with Claude and speaks the reply aloud, while its eyes, brows and mouth show feelings and the screen colour shows whether it is listening, thinking or working. A full-screen talking robot face or voice assistant avatar for an old laptop.">
+<meta name="claude:search" content="Robby, a small robot face for Claude that fills the screen. He listens, looks through the camera, answers aloud and shows his feelings with eyes, brows and mouth, while the screen colour shows whether he is listening, thinking or working. A polite, curious talking robot companion or voice assistant for an old laptop, tablet or phone.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%238cc8f5'/%3E%3Cellipse cx='10' cy='13' rx='4.5' ry='5.5' fill='%23fff'/%3E%3Cellipse cx='22' cy='13' rx='4.5' ry='5.5' fill='%23fff'/%3E%3Ccircle cx='11' cy='13.5' r='2.6' fill='%232a1533'/%3E%3Ccircle cx='21.5' cy='13.5' r='2.6' fill='%232a1533'/%3E%3Cpath d='M10 23q6 4 12 0' stroke='%232a1533' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -29,6 +29,11 @@
   <div><button id="ask-yes" type="button">Allow once</button><button id="ask-no" type="button">Deny</button></div>
 </section>
 
+<form id="pair" autocomplete="off" hidden>
+  <label for="code">Type the six-digit code shown where Robby is running</label>
+  <div><input id="code" type="text" inputmode="numeric" maxlength="7" autocomplete="one-time-code"><button type="submit">Join</button></div>
+</form>
+
 <section id="captions">
   <p id="heard"></p>
   <p id="said" aria-live="polite"></p>
@@ -44,25 +49,34 @@
 
 <aside id="panel" hidden aria-label="Settings">
   <div class="bar"><h2>Settings</h2><button id="close" type="button">Close</button></div>
-  <p id="brain-note"></p>
+  <p id="mind-note"></p>
 
-  <label for="mode">When my ears are on</label>
-  <select id="mode">
-    <option value="open">Answer everything I hear</option>
-    <option value="name">Answer only when I hear "Robby" or "Claude"</option>
-    <option value="tap">Hear one thing, then stop</option>
+  <label for="talk">How talkative</label>
+  <select id="talk">
+    <option value="quiet">Quiet: only when I say his name</option>
+    <option value="polite">Polite: he uses his judgement</option>
+    <option value="chatty">Chatty: he can join in</option>
   </select>
+
+  <label for="curiosity">Exploring on his own</label>
+  <select id="curiosity">
+    <option value="off">Not now</option>
+    <option value="some">Now and then</option>
+    <option value="lots">Often (uses more of your Claude plan)</option>
+  </select>
+
+  <button id="hush" type="button">Quiet for an hour</button>
 
   <label for="voice">Voice</label>
   <select id="voice"></select>
 
   <div id="private" hidden>
     <p id="private-note"></p>
-    <button id="private-get" type="button" hidden>Turn speech into text on this laptop</button>
+    <button id="private-get" type="button" hidden>Turn speech into text on this device</button>
   </div>
 
-  <div id="talk-wrap" hidden>
-    <label for="target">Talking to</label>
+  <div id="mind-wrap" hidden>
+    <label for="target">Thinking for him</label>
     <select id="target"></select>
   </div>
 
@@ -71,7 +85,7 @@
   <h3>Try a face</h3>
   <div id="faces"></div>
 
-  <h3>What it's doing</h3>
+  <h3>What the colours mean</h3>
   <div id="doings"></div>
 
   <h3>So far</h3>

@@ -89,6 +89,9 @@ test('he waits for a gap, and lets a remark go if the moment passes', () => {
   c.m.voices(); assert.equal(c.m.gate('reply', 0), 'wait'); assert.equal(c.m.gate('reply', 5e3), 'now');
   c.m.voices(); assert.equal(c.m.gate('own', 0), 'wait'); assert.equal(c.m.gate('own', 7e3), 'drop');
   assert.equal(c.go(10e3).gate('own', 0), 'now');
+  c.m.unsaid.push('It smells like rain.');
+  assert.match(c.m.note({ how: 'reply', why: 'x', eyes: true }), /nobody heard it: "It smells like rain/);
+  assert.doesNotMatch(c.m.note({ how: 'reply', why: 'x', eyes: true }), /rain/);
 });
 test('when a remark falls flat he takes the hint', () => {
   const c = at();

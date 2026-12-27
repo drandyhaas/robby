@@ -9,6 +9,7 @@
 
 const INK = '#2a1533';
 const WHITE = '#ffffff';
+const IRIS = '#6d4a8f';
 const TONGUE = '#ff6b7a';
 const CHEEK = '255,84,120';
 
@@ -25,7 +26,7 @@ export const FIELDS = {
 
 // Resting values. An emotion lists only what it changes.
 const REST = {
-  lidL: 0.88, lidR: 0.88,      // upper lid: 0 closed, 1 fully open
+  lidL: 0.97, lidR: 0.97,      // upper lid: 0 closed, 1 fully open
   lowL: 0, lowR: 0,            // lower lid pushed up by a smile
   lidTilt: 0,                  // + angry slant, - sad slant
   pupil: 1,
@@ -41,18 +42,18 @@ const REST = {
 
 export const EMOTIONS = {
   neutral: {},
-  happy: { smile: 0.8, lowL: 0.34, lowR: 0.34, browL: 0.25, browR: 0.25, cheek: 0.7, lift: 0.1 },
-  laughing: { smile: 1, open: 0.62, teeth: 1, wide: 1.12, lowL: 0.8, lowR: 0.8, lidL: 0.8, lidR: 0.8, browL: 0.4, browR: 0.4, cheek: 1, bounce: 1 },
-  excited: { smile: 0.95, open: 0.38, teeth: 1, wide: 1.15, lidL: 1.05, lidR: 1.05, pupil: 1.28, browL: 0.7, browR: 0.7, cheek: 0.6, lift: 0.25, bounce: 0.5 },
+  happy: { smile: 0.8, lowL: 0.34, lowR: 0.34, browL: 0.25, browR: 0.25, lift: 0.1 },
+  laughing: { smile: 1, open: 0.62, teeth: 1, wide: 1.12, lowL: 0.8, lowR: 0.8, lidL: 0.8, lidR: 0.8, browL: 0.4, browR: 0.4, cheek: 0.6, bounce: 1 },
+  excited: { smile: 0.95, open: 0.38, teeth: 1, wide: 1.15, lidL: 1.05, lidR: 1.05, pupil: 1.28, browL: 0.7, browR: 0.7, lift: 0.25, bounce: 0.5 },
   curious: { smile: 0.18, lidL: 0.92, lidR: 1.05, pupil: 1.15, browL: -0.05, browR: 0.75, tilt: 0.07, wide: 0.82 },
   surprised: { smile: 0, open: 0.62, wide: 0.5, lidL: 1.12, lidR: 1.12, pupil: 0.72, browL: 1, browR: 1, lift: 0.2 },
   confused: { smile: -0.2, skew: 0.6, lidL: 0.98, lidR: 0.62, browL: 0.65, browR: -0.35, browTilt: 0.12, tilt: -0.06, wide: 0.8 },
   skeptical: { smile: -0.05, skew: 0.5, lidL: 0.5, lidR: 0.66, browL: -0.45, browR: 0.6, browTilt: 0.15, lookX: 0.25, wide: 0.85 },
   worried: { smile: -0.4, lidL: 0.98, lidR: 0.98, pupil: 0.92, browL: 0.35, browR: 0.35, browTilt: -0.6, wide: 0.75 },
   sad: { smile: -0.65, lidL: 0.62, lidR: 0.62, lidTilt: -0.45, browL: 0.1, browR: 0.1, browTilt: -0.8, wide: 0.75, lookY: 0.45, lift: -0.25 },
-  oops: { smile: -0.12, open: 0.2, teeth: 2, wide: 1.2, lidL: 1.02, lidR: 1.02, pupil: 0.75, browL: 0.5, browR: 0.5, browTilt: -0.45, lookX: 0.55, cheek: 0.5 },
-  proud: { smile: 0.62, skew: 0.18, lidL: 0.52, lidR: 0.52, lowL: 0.22, lowR: 0.22, browL: 0.35, browR: 0.35, tilt: -0.04, lift: 0.3, cheek: 0.4 },
-  wink: { smile: 0.75, skew: 0.35, lidL: 0.92, lidR: 0, browL: 0.45, browR: -0.15, cheek: 0.5, tilt: 0.05 },
+  oops: { smile: -0.12, open: 0.2, teeth: 2, wide: 1.2, lidL: 1.02, lidR: 1.02, pupil: 0.75, browL: 0.5, browR: 0.5, browTilt: -0.45, lookX: 0.55 },
+  proud: { smile: 0.62, skew: 0.18, lidL: 0.52, lidR: 0.52, lowL: 0.22, lowR: 0.22, browL: 0.35, browR: 0.35, tilt: -0.04, lift: 0.3 },
+  wink: { smile: 0.75, skew: 0.35, lidL: 0.92, lidR: 0, browL: 0.45, browR: -0.15, tilt: 0.05 },
   focused: { smile: 0.04, lidL: 0.64, lidR: 0.64, browL: -0.35, browR: -0.35, browTilt: 0.28, wide: 0.72 },
 };
 
@@ -89,6 +90,8 @@ export class Face {
     this.blink = 0; this.blinkAt = 0; this.nextBlink = 1500;
     this.saccade = { x: 0, y: 0 }; this.nextSaccade = 0;
     this.nod = 0;
+    this.attentive = false;      // someone is speaking: hold still and look at them
+    this.roam = { x: 0, y: 0 }; this.nextRoam = 6000;
     this.last = 0;
     this.slow = 0; this.scale = Math.min(window.devicePixelRatio || 1, 2);
     this.calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -120,7 +123,7 @@ export class Face {
     const goal = Object.assign({}, REST, EMOTIONS[this.emotion]);
     const calm = this.calm ? 0 : 1;
     let gx = 0, gy = 0, wave = 0, sleep = 0;
-    if (this.attention) { gx = this.attention.x * 0.75; gy = this.attention.y * 0.5; }
+    if (this.attention) { gx = this.attention.x * 0.75; gy = this.attention.y * 0.5; } else if (this.activity === 'idle') { gx = this.roam.x; gy = this.roam.y; }
 
     switch (this.activity) {
       case 'asleep':
@@ -197,6 +200,13 @@ export class Face {
         this.nextBlink = t + (Math.random() < 0.16 ? 160 : 2200 + Math.random() * 3800);
       }
     }
+    // With nobody to look at he glances about, the way anyone does in a quiet room.
+    if (t > this.nextRoam) {
+      const away = !this.roam.x && !this.attentive;
+      this.roam = away ? { x: (Math.random() - 0.5) * 1.5, y: (Math.random() - 0.6) * 0.8 } : { x: 0, y: 0 };
+      this.nextRoam = t + (away ? 900 + Math.random() * 1600 : 5000 + Math.random() * 9000);
+    }
+    if (this.attentive) { this.saccade = { x: 0, y: 0 }; this.nextSaccade = t + 400; }
     if (t > this.nextSaccade) {
       this.saccade = { x: (Math.random() - 0.5) * 0.14, y: (Math.random() - 0.5) * 0.1 };
       this.nextSaccade = t + 500 + Math.random() * 1900;
@@ -238,8 +248,8 @@ export class Face {
     // The left eye is a touch bigger. Perfect symmetry looks like a logo, not somebody.
     this.eye(-gap, -u * 0.3, rx * 1.03, u * 0.82, p.lidL, p.lowL, p.lidTilt, ink, u, p);
     this.eye(gap, -u * 0.3, rx * 0.97, u * 0.77, p.lidR, p.lowR, -p.lidTilt, ink, u, p);
-    this.brow(-gap, -u * 1.36, u, p.browL, p.browTilt, ink, 1);
-    this.brow(gap, -u * 1.36, u, p.browR, -p.browTilt, ink, -1);
+    this.brow(-gap, -u * 1.3, u, p.browL, p.browTilt, ink, 1);
+    this.brow(gap, -u * 1.3, u, p.browR, -p.browTilt, ink, -1);
     if (p.cheek > 0.02) {
       ctx.fillStyle = `rgba(${CHEEK},${clamp(p.cheek * 0.5, 0, 0.5)})`;
       for (const s of [-1, 1]) {
@@ -285,6 +295,8 @@ export class Face {
       const px = cx + p.gazeX * rx * 0.46, py = cy + p.gazeY * ry * 0.44;
       ctx.fillStyle = INK;
       ctx.beginPath(); ctx.ellipse(px, py, r, r * 1.12, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = IRIS; ctx.lineWidth = r * 0.2;
+      ctx.beginPath(); ctx.ellipse(px, py, r * 0.76, r * 0.86, 0, 0, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = WHITE;
       const glint = Math.max(py - r * 0.42, top[N / 2][1] + r * 0.42); // stays below a heavy lid
       if (glint < py + r * 0.3) { ctx.beginPath(); ctx.ellipse(px + r * 0.34, glint, r * 0.27, r * 0.27, 0, 0, Math.PI * 2); ctx.fill(); }

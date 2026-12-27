@@ -5,13 +5,20 @@
 
 /** Shared queue: speaks pieces in order and reports progress for the mouth. */
 class Voice {
-  constructor() { this.queue = []; this.busy = false; this.onstart = this.onprogress = this.onidle = () => {}; this.gen = 0; }
-  say(piece) { this.queue.push(piece); if (!this.busy) this.next(); }
+  constructor() { this.queue = []; this.busy = false; this.onstart = this.onprogress = this.onidle = () => {}; this.gate = null; this.gen = 0; this.volume = 1; }
+  say(piece) { this.queue.push(piece); if (!this.busy) { this.fresh = true; this.next(); } }
   async next() {
     const gen = this.gen;
+    this.busy = true;
+    // Before the first words, check that it's a good moment. The gate may hold them, or let them go.
+    if (this.fresh && this.queue.length && this.gate) {
+      const ok = await this.gate(this.queue[0]);
+      if (gen !== this.gen) return;
+      if (!ok) { const how = this.queue[0].how; while (this.queue.length && this.queue[0].how === how) this.queue.shift(); if (this.queue.length) { this.next(); return; } }
+    }
     const piece = this.queue.shift();
     if (!piece) { this.busy = false; this.onidle(); return; }
-    this.busy = true;
+    this.fresh = false;
     this.onstart(piece);
     try { await this.speak(piece, (i) => gen === this.gen && this.onprogress(piece, i)); }
     catch (err) { if (gen === this.gen) await silentRead(piece, (i) => this.onprogress(piece, i), () => gen !== this.gen); }
@@ -58,7 +65,7 @@ export class BrowserVoice extends Voice {
       const u = new SpeechSynthesisUtterance(piece.text);
       const v = this.pick();
       if (v) { u.voice = v; u.lang = v.lang; }
-      u.rate = this.rate;
+      u.rate = this.rate; u.volume = this.volume;
       let base = 0, at = 0, tick = 0;
       const finish = (fn, arg) => { clearInterval(tick); clearTimeout(giveUp); this.current = null; fn(arg); };
       // Some Linux and old Windows installs accept speech and then never start it.
@@ -80,6 +87,8 @@ export class BrowserVoice extends Voice {
     });
   }
   hush() { speechSynthesis.cancel(); }
+  /** iPhones and iPads stay silent until something has been spoken from a tap. */
+  unlock() { if (this.unlocked) return; this.unlocked = true; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }
 }
 
 /** A Claude voice, when the page is hosted on claude.ai. */
@@ -103,10 +112,10 @@ export class HostedVoice extends Voice {
 class Ears {
   constructor() {
     this.on = false; this.heard = ''; this.pause = 1100;
-    this.onguess = this.onturn = this.onchange = this.ontrouble = () => {};
+    this.onguess = this.onturn = this.onchange = this.ontrouble = this.onvoice = () => {};
   }
-  settle(text) { this.heard = `${this.heard} ${text}`.trim(); this.onguess(this.heard); this.arm(); }
-  guess(text) { this.onguess(`${this.heard} ${text}`.trim()); this.arm(); this.latest = text; }
+  settle(text) { this.onvoice(); this.heard = `${this.heard} ${text}`.trim(); this.onguess(this.heard); this.arm(); }
+  guess(text) { this.onvoice(); this.onguess(`${this.heard} ${text}`.trim()); this.arm(); this.latest = text; }
   arm() { clearTimeout(this.timer); this.timer = setTimeout(() => this.finish(), this.pause); }
   /** A pause means it's Claude's turn. */
   finish() {
@@ -180,16 +189,40 @@ export class HostedEars extends Ears {
   stop() { this.on = false; this.drop(); const p = this.d.stop(); if (p && p.catch) p.catch(() => {}); this.onchange(false); }
 }
 
+/** How loud the room is, roughly. Nothing is recorded. Skipped on phones, where it would take the microphone away from speech. */
+export class Loudness {
+  async start() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (this.stream || !AC || !Eyes.available() || matchMedia('(pointer: coarse)').matches) return;
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false }, video: false });
+      this.ctx = new AC();
+      const an = this.ctx.createAnalyser(); an.fftSize = 1024;
+      this.ctx.createMediaStreamSource(this.stream).connect(an);
+      const buf = new Uint8Array(an.fftSize);
+      this.timer = setInterval(() => {
+        if (this.paused) return;
+        an.getByteTimeDomainData(buf);
+        let sum = 0; for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+        const now = Math.sqrt(sum / buf.length);
+        this.level = this.level === undefined ? now : this.level * 0.94 + now * 0.06; // about eight seconds
+      }, 500);
+    } catch (e) { this.stream = null; }
+  }
+  stop() { clearInterval(this.timer); if (this.stream) this.stream.getTracks().forEach((t) => t.stop()); if (this.ctx) this.ctx.close(); this.stream = this.ctx = null; this.level = undefined; }
+  get word() { return this.level === undefined ? null : this.level < 0.012 ? 'quiet' : this.level < 0.07 ? 'fairly quiet' : this.level < 0.2 ? 'lively' : 'loud'; }
+}
+
 // ---------------------------------------------------------------- eyes
 
-/** Webcam. Follows movement locally, and takes a photo only when asked for one. */
+/** The camera. Follows movement and notices change on the device itself; photo() is the only thing that leaves it. */
 export class Eyes {
   constructor(video) {
     this.video = video; this.on = false;
     this.small = document.createElement('canvas'); this.small.width = 48; this.small.height = 36;
     this.sctx = this.small.getContext('2d', { willReadFrequently: true });
     this.onmove = this.onarrive = () => {};
-    this.at = null; this.stillSince = 0;
+    this.at = null; this.stillSince = 0; this.changed = false;
   }
   static available() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
 
@@ -197,7 +230,7 @@ export class Eyes {
     this.stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15 } }, audio: false });
     this.video.srcObject = this.stream;
     await this.video.play();
-    this.on = true; this.prev = null; this.stillSince = Date.now();
+    this.on = true; this.prev = this.known = null; this.fresh = true; this.changed = false; this.stillSince = Date.now();
     this.timer = setInterval(() => this.watch(), 140);
   }
   stop() {
@@ -223,19 +256,31 @@ export class Eyes {
     }
     const share = sum / (w * h * 255);
     this.prev = now;
+    this.compare(now);
     if (share > 0.0015 && share < 0.35) { // more than that is a light switch, not a person
       // The camera faces the person, so its left is their right: flip it.
       const p = { x: 1 - (2 * sx) / sum / (w - 1), y: (2 * sy) / sum / (h - 1) - 1 };
       this.at = this.at ? { x: this.at.x * 0.65 + p.x * 0.35, y: this.at.y * 0.65 + p.y * 0.35 } : p;
-      if (Date.now() - this.stillSince > 5 * 60e3) this.onarrive();
+      const away = Date.now() - this.stillSince;
       this.stillSince = Date.now();
+      if (away > 5 * 60e3) this.onarrive(away);
       this.onmove(this.at);
     } else if (Date.now() - this.stillSince > 20e3 && this.at) { this.at = null; this.onmove(null); }
+  }
+
+  /** Has the room itself changed since he last looked? Compared once things have been still a while. */
+  compare(now) {
+    if (this.fresh) { this.known = now; this.fresh = false; this.changed = false; return; }
+    if (!this.known || Date.now() - this.stillSince < 4000) return;
+    const mean = (a) => a.reduce((n, v) => n + v, 0) / a.length, shift = mean(now) - mean(this.known); // ignore the light going up or down
+    let diff = 0; for (let i = 0; i < now.length; i++) if (Math.abs(now[i] - this.known[i] - shift) > 28) diff++;
+    this.changed = diff / now.length > 0.05;
   }
 
   /** One photo, scaled down. About 400 tokens at this size. */
   async photo(width = 640) {
     if (!this.on || this.video.readyState < 2) return null;
+    this.fresh = true;
     return shrink(this.video, this.video.videoWidth, this.video.videoHeight, width);
   }
 

@@ -1,7 +1,8 @@
 // Reflexes: whether a remark is for him, whether now is a good moment, and when to be curious.
 //
-// The judgement is Claude's. The limits are here, on the device, because language models lean
-// strongly toward speaking and telling them not to barely helps (see docs/DESIGN.md).
+// All the thinking is Claude's. What's here is only timing and limits, on the device because language
+// models lean strongly toward speaking and telling them not to barely helps (see docs/DESIGN.md).
+// Claude is told about everything these hold back.
 // Nothing in this file touches the screen or the network, so all of it can be tested.
 
 const SEC = 1e3, MIN = 60e3;
@@ -36,6 +37,7 @@ export class Manners {
     this.hushUntil = 0;
     this.lines = [];             // overheard, forgotten after five minutes
     this.news = [];              // things worth mentioning that weren't worth interrupting for
+    this.unsaid = [];            // remarks held back because the moment passed
     this.remarks = [];           // when he last spoke unasked
     this.engagedUntil = 0; this.lastVoice = -Infinity; this.lastSpoke = -Infinity;
     this.lastConsider = -Infinity; this.lastHanging = -Infinity; this.lastPass = -Infinity;
@@ -207,6 +209,7 @@ export class Manners {
       out.push('Overheard since then, not said to you:');
       fresh.forEach((l) => { out.push(`- ${ago(t - l.at)} ago: "${l.text}"`); l.told = true; });
     }
+    if (this.unsaid.length) { out.push(`You were going to say this, but there wasn't a good moment, so nobody heard it: "${this.unsaid.join(' ')}"`); this.unsaid = []; }
     if (this.news.length) {
       out.push('News you haven\'t passed on yet. Mention it only if it fits:');
       this.news.forEach((n) => out.push(`- ${n.from}: ${n.text}`));

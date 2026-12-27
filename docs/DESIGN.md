@@ -14,6 +14,8 @@
 
 The three can be one laptop or three machines.
 
+**Claude does all the thinking.** Robby is an interface: every word he says in conversation comes from Claude Code, and so does every choice about what to do, notice, ask or remember. The device only handles what has to be instant or strict: drawing, hearing, seeing, timing and limits.
+
 - **The body is a web page**, because that's the one thing every old device can run. It's plain JavaScript that browsers from about 2018 can read, draws at 30 frames a second on one canvas, and gives up sharpness before it gives up motion.
 - **The hub is one Node program with no dependencies.** It lives on Robby's own computer because his memories do.
 - **The mind is replaceable.** It reaches the body and the memories only through tools the hub serves, so a new session, another model or another computer is still Robby.
@@ -24,7 +26,7 @@ Whether to speak is decided twice.
 
 **On the device** (`web/manners.js`) are firm limits: was it said to him, is anyone talking, has he spoken unasked too recently, has he been hushed, is it late. **In Claude** (`web/persona.js`) is the judgement: what's going on, would they be glad to hear this, is it private.
 
-A remark reaches a room only if both agree. Everything Claude hears about comes with a short note on the moment: the time, how loud it is, who's about, what was overheard, how his last remark went down.
+A remark reaches a room only if both agree, and Claude is told about anything held back. Everything Claude hears about comes with a short note on the moment: the time, how loud it is, who's about, what was overheard, how his last remark went down.
 
 | Heard | What happens |
 |---|---|
@@ -57,7 +59,7 @@ Every few minutes, when it's calm, Robby gets a moment of his own: sooner if som
 | [Speak or Stay Silent](https://arxiv.org/abs/2603.11409) (2026) tested language models on when to speak in a group | They strongly favour speaking, and repeating the instructions hardly helped. That's why the limits are on the device. Being mentioned but not addressed is the hard case, so it's treated separately |
 | [Inner Thoughts](https://arxiv.org/abs/2501.00383) (CHI 2025) | Reasons to speak: relevant, new, wanted, timely. Look for reasons not to as well |
 | [157 robot faces](https://spectrum.ieee.org/what-people-see-in-157-robot-faces) (HRI 2018) | Keep the mouth and pupils: faces without them were liked and trusted less. Brows read as intelligent. Blush divides people, so he mostly lost his. Irises were liked, so he gained some |
-| [Response delay study](https://arxiv.org/abs/2507.22352) (CUI 2025) | Waits over four seconds feel bad, and natural fillers help. He looks up, thinks, and at 3.5 seconds says so |
+| [Response delay study](https://arxiv.org/abs/2507.22352) (CUI 2025) | Waits over four seconds feel bad, and natural signs of thinking help. He looks up and his mouth wanders while he thinks, and Claude opens a long answer with a few words |
 | Studies of [agents moving between bodies](https://arxiv.org/abs/2007.05801) | People trust an agent more when both its identity and what it knows come along. So he moves whole |
 | Research on [what robots should disclose](https://www.frontiersin.org/articles/10.3389/frobt.2023.1236733), and later work citing it | Share less when outsiders are present, or only when asked. In company he says there's news, not what it is |
 | [Anki, Jibo and Kuri](https://spectrum.ieee.org/anki-jibo-and-kuri-what-we-can-learn-from-social-robotics-failures) | Charm wears off. Being useful, and changing over time, is what lasts |

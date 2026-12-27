@@ -19,7 +19,7 @@ const now = {
   wantEars: false, asks: [], sessions: [], held: [], preview: null, note: '',
   still: null, stillOnly: false, // a photo waiting to go with the next message, where live video isn't allowed
 };
-let relaxTimer = 0, sleepTimer = 0, fillerTimer = 0;
+let relaxTimer = 0, sleepTimer = 0;
 
 const saved = {
   get(k, d) { try { return localStorage.getItem(`robby.${k}`) || d; } catch (e) { return d; } },
@@ -97,7 +97,6 @@ async function tell(text, { how, why }) {
     wake(); quieten(); clearWords();
     $('heard').textContent = text; log('me', text);
     now.how = 'reply'; now.doing = 'thinking'; now.detail = '';
-    fillerTimer = setTimeout(filler, 3500);
   } else now.how = now.how || how;
   now.saidAny = false;
   refresh();
@@ -115,22 +114,13 @@ async function tell(text, { how, why }) {
   } catch (err) { failed(err); }
 }
 
-/** A long silence after a question feels like not being heard. People say something, so he does. */
-const FILLERS = ['Let me think.', 'Hmm, one second.', 'Good question. Let me see.', 'Let me have a look.'];
-function filler() {
-  if (now.how !== 'reply' || now.saidAny || now.speaking) return;
-  filler.i = ((filler.i || 0) + 1 + Math.floor(Math.random() * (FILLERS.length - 1))) % FILLERS.length;
-  voice.say({ text: FILLERS[filler.i], emotion: 'curious', how: 'reply', passing: true });
-}
-
 const stream = new ReplyStream(
-  (piece) => { piece.how = now.how || 'reply'; now.saidAny = true; clearTimeout(fillerTimer); voice.say(piece); },
-  (cue) => { if (cue === 'company') manners.sees(true); if (cue === 'alone') manners.sees(false); if (cue === 'quiet') clearTimeout(fillerTimer); },
+  (piece) => { piece.how = now.how || 'reply'; now.saidAny = true; voice.say(piece); },
+  (cue) => { if (cue === 'company') manners.sees(true); if (cue === 'alone') manners.sees(false); },
   (feeling) => { if (now.awake) { face.setEmotion(feeling); relax(6000); } },
 );
 
 function rest() {
-  clearTimeout(fillerTimer);
   if (now.how === 'consider' && !now.saidAny) manners.passed();
   now.how = null; now.doing = null; now.detail = '';
   if (!voice.busy) settle();
@@ -150,7 +140,7 @@ function onMind(e) {
     case 'rest': stream.end(); rest(); return;
     case 'failed': failed(e); return;
     case 'online': now.offline = false; break;
-    case 'offline': now.offline = true; now.how = now.doing = null; clearTimeout(fillerTimer); break;
+    case 'offline': now.offline = true; now.how = now.doing = null; break;
     case 'here': e.body === ME ? stay() : leave(); break;
     case 'sessions': now.sessions = e.list; if (mind.target !== 'self' && !e.list.some((s) => s.id === mind.target)) pickMind('self'); if (e.list.some((s) => s.activity !== 'idle')) wake(true); drawSessions(); break;
     case 'say': say(e); break;
@@ -206,14 +196,14 @@ function wire(v) {
     for (;;) {
       const g = manners.gate(piece.how, Date.now() - from);
       if (g === 'now') return true;
-      if (g === 'drop') { log('kept', `(kept to himself) ${piece.text}`); return false; }
+      if (g === 'drop') { manners.unsaid.push(piece.text); log('kept', `(kept to himself) ${piece.text}`); return false; }
       if (now.awake) face.setEmotion('curious'); // looks like he has something to say
       await new Promise((r) => setTimeout(r, 250));
     }
   };
   v.onstart = (piece) => {
     if (!now.speaking && piece.how !== 'reply') { $('heard').textContent = ''; clearWords(); }
-    now.speaking = true; now.lastHow = piece.how; now.passing = piece.passing;
+    now.speaking = true; now.lastHow = piece.how;
     if (piece.how !== 'reply') wake(true);
     v.volume = manners.volume(room.word); room.paused = true;
     if (ears && ears.on) ears.stop();
@@ -228,8 +218,7 @@ function wire(v) {
   };
   v.onprogress = (piece, index) => face.setSpeech({ text: piece.text, index });
   v.onidle = () => {
-    if (now.speaking && !now.passing) manners.spoke(now.lastHow);
-    if (now.passing) clearWords();
+    if (now.speaking) manners.spoke(now.lastHow);
     now.speaking = false; face.setSpeech(null); room.paused = false;
     settle(); refresh();
   };
@@ -237,7 +226,6 @@ function wire(v) {
 
 /** Stop talking at once. */
 function quieten() {
-  clearTimeout(fillerTimer);
   now.speaking = false; room.paused = false;
   [spoken, silent].forEach((v) => v && v.stop());
   face.setSpeech(null);
@@ -332,11 +320,11 @@ function listen(on) {
   refresh();
 }
 
-async function see(on) {
+async function see(on, byHand) {
   if (!on) { eyes.stop(); $('sight').hidden = !now.still; refresh(); return; }
   try { await eyes.start(); if (!now.here) { eyes.stop(); return; } $('sight').hidden = false; } catch (e) {
     if (e.name === 'NotFoundError') note('I can\'t find a camera', 7000);
-    else { now.stillOnly = true; note('I can\'t watch live here. Tap Eyes to show me a photo', 9000); }
+    else { now.stillOnly = true; note('I can\'t watch live here. Tap Eyes to show me a photo', 9000); if (byHand) $('snap').click(); }
   }
   refresh();
 }
@@ -516,7 +504,7 @@ $('mic').onclick = () => { const on = !now.wantEars; saved.set('ears', on ? 'on'
 $('eye').onclick = () => {
   if (now.still) { showStill(null); return; }
   if (now.stillOnly || !Eyes.available()) { $('snap').click(); return; }
-  const on = !eyes.on; saved.set('eyes', on ? 'on' : 'off'); wake(true); see(on);
+  const on = !eyes.on; saved.set('eyes', on ? 'on' : 'off'); wake(true); see(on, true);
 };
 $('spk').onclick = () => {
   if (!spoken) { note('No voice available here'); return; }

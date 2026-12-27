@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Robby</title>
+<meta name="claude:search" content="Robby, an animated face for Claude that you can talk to. It listens through the microphone, looks through the webcam, answers with Claude and speaks the reply aloud, while its eyes, brows and mouth show feelings and the screen colour shows whether it is listening, thinking or working. A full-screen talking robot face or voice assistant avatar for an old laptop.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%238cc8f5'/%3E%3Cellipse cx='10' cy='13' rx='4.5' ry='5.5' fill='%23fff'/%3E%3Cellipse cx='22' cy='13' rx='4.5' ry='5.5' fill='%23fff'/%3E%3Ccircle cx='11' cy='13.5' r='2.6' fill='%232a1533'/%3E%3Ccircle cx='21.5' cy='13.5' r='2.6' fill='%232a1533'/%3E%3Cpath d='M10 23q6 4 12 0' stroke='%232a1533' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400..800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-activity="asleep">
+
+<header>
+  <p id="status" role="status">Tap to wake me</p>
+  <ul id="sessions" aria-label="Claude Code sessions"></ul>
+</header>
+
+<main>
+  <button id="stage" type="button" aria-label="The face. Tap to wake it, talk to it, or interrupt it."><canvas id="face"></canvas></button>
+  <figure id="sight" hidden><video id="video" muted playsinline></video><img id="still" alt="The photo you just took" hidden><figcaption id="sight-note">What I see</figcaption></figure>
+  <input id="snap" type="file" accept="image/*" capture="environment" hidden aria-label="Take a photo for Robby">
+</main>
+
+<section id="ask" hidden aria-live="assertive">
+  <p id="ask-title"></p>
+  <pre id="ask-preview"></pre>
+  <div><button id="ask-yes" type="button">Allow once</button><button id="ask-no" type="button">Deny</button></div>
+</section>
+
+<section id="captions">
+  <p id="heard"></p>
+  <p id="said" aria-live="polite"></p>
+</section>
+
+<form id="dock" autocomplete="off">
+  <button id="mic" type="button" aria-pressed="false" title="Talk (space)"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><span>Ears</span></button>
+  <button id="eye" type="button" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg><span>Eyes</span></button>
+  <button id="spk" type="button" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5ZM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/></svg><span>Voice</span></button>
+  <input id="text" type="text" placeholder="Or type to me" aria-label="Type to Claude" enterkeyhint="send" maxlength="2000">
+  <button id="more" type="button" aria-expanded="false" aria-controls="panel"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>More</span></button>
+</form>
+
+<aside id="panel" hidden aria-label="Settings">
+  <div class="bar"><h2>Settings</h2><button id="close" type="button">Close</button></div>
+  <p id="brain-note"></p>
+
+  <label for="mode">When my ears are on</label>
+  <select id="mode">
+    <option value="open">Answer everything I hear</option>
+    <option value="name">Answer only when I hear "Robby" or "Claude"</option>
+    <option value="tap">Hear one thing, then stop</option>
+  </select>
+
+  <label for="voice">Voice</label>
+  <select id="voice"></select>
+
+  <div id="private" hidden>
+    <p id="private-note"></p>
+    <button id="private-get" type="button" hidden>Turn speech into text on this laptop</button>
+  </div>
+
+  <div id="talk-wrap" hidden>
+    <label for="target">Talking to</label>
+    <select id="target"></select>
+  </div>
+
+  <button id="full" type="button">Fill the screen</button>
+
+  <h3>Try a face</h3>
+  <div id="faces"></div>
+
+  <h3>What it's doing</h3>
+  <div id="doings"></div>
+
+  <h3>So far</h3>
+  <ol id="log"></ol>
+</aside>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

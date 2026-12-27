@@ -1,10 +1,11 @@
-// Claude Code sessions, here or on other machines.
+// Other Claude Code sessions, the ones people run at a terminal. Robby can watch them, pass on
+// what's said to him, or let one of them do his thinking for a while.
 //
 // Two ways in, and either works alone:
 //   hooks  -> Claude Code tells us what it's doing. We can answer a hook with context,
 //             so something said to the face reaches the session at its next step.
-//   bridge -> a small MCP server beside the session. It can push at any time, and gives
-//             the session tools to speak, make a face, and look through the webcam.
+//   bridge -> a small program beside the session. It can push at any time, and gives the
+//             session Robby's body and memories (see tools.js).
 
 import path from 'node:path';
 
@@ -15,7 +16,8 @@ export class Sessions {
     this.out = out;
     this.all = new Map();     // session id -> session
     this.bridges = new Map(); // bridge id -> {client, cwd, machine, session}
-    this.asks = new Map();    // approval id -> {bridge, ask}
+    this.asks = new Map();    // approval id -> {ask, reply(behavior)}
+    this.ignore = () => false; // Robby's own session reports its hooks too, if the user set them up
     setInterval(() => this.sweep(), 60e3).unref();
   }
 
@@ -45,7 +47,7 @@ export class Sessions {
   // ---------------------------------------------------------------- hooks
 
   hook(ev, machine) {
-    if (!ev || !ev.session_id) return null;
+    if (!ev || !ev.session_id || this.ignore(ev.session_id)) return null;
     if (ev.hook_event_name === 'SessionEnd') {
       this.all.delete(ev.session_id); this.changed(); return null;
     }
@@ -55,7 +57,7 @@ export class Sessions {
       Object.assign(s, { activity: seen.activity, detail: seen.detail || '', emotion: seen.emotion || null });
       this.changed();
       // A session that already spoke for itself this turn doesn't need its last line read out too.
-      if (seen.say && !s.spoke) this.out.speak(seen.say, seen.emotion, s.name);
+      if (seen.say && !s.spoke) this.out.news({ kind: seen.kind, text: seen.say, emotion: seen.emotion, from: s.name, session: s.id });
     }
     if (ev.hook_event_name === 'UserPromptSubmit' || ev.hook_event_name === 'Stop') s.spoke = false;
     // Moving on means any approval we were showing has been settled at the terminal.
@@ -74,11 +76,11 @@ export class Sessions {
     return null;
   }
 
-  relay(id, text) {
+  relay(id, text, note) {
     const s = this.all.get(id);
     if (!s) throw Object.assign(new Error('That session has gone.'), { status: 404 });
     const b = this.bridgeFor(s);
-    if (b && b.channel) { b.client.send({ type: 'heard', text }); return { relayed: true, note: `Told ${s.name}` }; }
+    if (b && b.channel) { b.client.send({ type: 'heard', text: note ? `${note}\n\n${text}` : text }); return { relayed: true, note: `Told ${s.name}` }; }
     s.waiting.push(text);
     return { relayed: true, note: s.activity === 'idle' ? `${s.name} is resting. It'll hear you when it next runs` : `${s.name} will hear that at its next step` };
   }
@@ -91,7 +93,7 @@ export class Sessions {
     if (session || !this.sessionFor(b)) this.get(session || `bridge:${id}`, cwd, machine);
     client.onclose = () => {
       if (this.bridges.get(id) === b) this.bridges.delete(id);
-      for (const [key, a] of this.asks) if (a.bridge === b) { this.asks.delete(key); this.out.permissionClosed(key); }
+      for (const key of [...this.asks.keys()]) if (key.startsWith(`${id}:`)) this.drop(key);
       this.all.delete(`bridge:${id}`); this.changed();
     };
     this.changed();
@@ -103,36 +105,33 @@ export class Sessions {
   }
   sessionFor(b) { return b && [...this.all.values()].find((s) => this.bridgeFor(s) === b); }
 
-  async tool(id, name, args) {
-    const b = this.bridges.get(id), s = this.sessionFor(b), from = s ? s.name : 'session';
-    if (name === 'say') { if (s) s.spoke = true; this.out.speak(String(args.text || '').slice(0, 1200), args.emotion, from); return { text: 'Said it.' }; }
-    if (name === 'express') { this.out.express(args.emotion, from); return { text: 'Done.' }; }
-    if (name === 'look') { const r = await this.out.look(); return r.error ? { text: r.error, isError: true } : { image: r.image }; }
-    return { text: `No tool called ${name}.`, isError: true };
-  }
+  /** Who is calling a tool, by the bridge it came through. */
+  from(id) { const s = this.sessionFor(this.bridges.get(id)); return s ? { id: s.id, name: s.name, spoke: () => { s.spoke = true; } } : { id: '', name: 'A session', spoke() {} }; }
 
+  /** A terminal session wants permission. The terminal shows the same question; first answer wins. */
   ask(id, { request_id, tool_name, description, input_preview }) {
     const b = this.bridges.get(id), s = this.sessionFor(b);
-    const key = `${id}:${request_id}`;
-    const ask = { id: key, session: s ? s.id : '', name: s ? s.name : 'A session', tool: tool_name, description, preview: input_preview };
-    this.asks.set(key, { bridge: b, request: request_id, ask });
-    this.out.permission(ask);
+    if (!b) return;
+    this.pose({ id: `${id}:${request_id}`, session: s ? s.id : '', name: s ? s.name : 'A session', tool: tool_name, description, preview: input_preview },
+      (behavior) => {
+        b.client.send({ type: 'verdict', request_id, behavior });
+        if (s) { s.activity = behavior === 'allow' ? 'working' : 'thinking'; s.detail = ''; this.changed(); }
+      });
   }
+  /** Put any question to the people in the room. */
+  pose(ask, reply) { this.asks.set(ask.id, { ask, reply }); this.out.permission(ask); }
+  drop(id) { if (this.asks.delete(id)) this.out.permissionClosed(id); }
   answer({ id, behavior }) {
     const a = this.asks.get(id);
     if (!a) return { ok: false };
-    this.asks.delete(id);
-    a.bridge.client.send({ type: 'verdict', request_id: a.request, behavior: behavior === 'allow' ? 'allow' : 'deny' });
-    this.out.permissionClosed(id);
-    const s = this.all.get(a.ask.session);
-    if (s) { s.activity = behavior === 'allow' ? 'working' : 'thinking'; s.detail = ''; this.changed(); }
+    this.drop(id); a.reply(behavior === 'allow' ? 'allow' : 'deny');
     return { ok: true };
   }
-  closeAsks(s) { for (const [key, a] of this.asks) if (a.ask.session === s.id) { this.asks.delete(key); this.out.permissionClosed(key); } }
+  closeAsks(s) { for (const [key, a] of this.asks) if (a.ask.session === s.id) this.drop(key); }
 }
 
 function frame(lines) {
-  return `The user said this out loud to the face on their laptop while you were working. It came through speech recognition, so expect mishearings:\n${lines.map((l) => `"${l}"`).join('\n')}\nTake it into account and carry on.`;
+  return `The user said this out loud to Robby, their little robot, while you were working. It came through speech recognition, so expect mishearings:\n${lines.map((l) => `"${l}"`).join('\n')}\nTake it into account and carry on.`;
 }
 
 // ---------------------------------------------------------------- reading a hook
@@ -173,8 +172,8 @@ export function readHook(ev) {
       return null;
     case 'SubagentStart': return { activity: 'working', emotion: 'focused', detail: 'A helper is on it' };
     case 'PreCompact': return { activity: 'thinking', emotion: 'focused', detail: 'Tidying up its memory' };
-    case 'Stop': return { activity: 'idle', emotion: 'happy', say: headline(ev.last_assistant_message) };
-    case 'StopFailure': return { activity: 'idle', emotion: 'worried', detail: `Stopped: ${String(ev.error || 'unknown').replace(/_/g, ' ')}`, say: 'I ran into a problem and had to stop.' };
+    case 'Stop': return { activity: 'idle', emotion: 'happy', kind: 'done', say: headline(ev.last_assistant_message) };
+    case 'StopFailure': return { activity: 'idle', emotion: 'worried', detail: `Stopped: ${String(ev.error || 'unknown').replace(/_/g, ' ')}`, kind: 'trouble', say: 'I ran into a problem and had to stop.' };
     default: return null;
   }
 }

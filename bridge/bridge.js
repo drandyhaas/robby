@@ -1,68 +1,42 @@
 #!/usr/bin/env node
-// Runs beside a Claude Code session and links it to the face.
+// Runs beside a terminal Claude Code session and links it to Robby.
 //
-// Claude Code starts this as an MCP server over stdio. It offers three tools (say, express,
-// look), and as a "channel" it can push what the person says straight into the session.
-// It speaks the MCP wire format directly, so the other machine needs Node and nothing else.
+// Claude Code starts this as an MCP server. Tool calls are passed straight to Robby's hub. What this
+// adds is the other direction: as a "channel" it can push what people say into the session at any time,
+// and carry permission questions to Robby's screen. It needs Node and nothing else.
 
 import readline from 'node:readline';
 import crypto from 'node:crypto';
+import { GUEST } from '../web/persona.js';
 
-const HUB = (process.env.FACE_HUB || 'http://localhost:4747').replace(/\/$/, '');
-const HEADERS = { authorization: `Bearer ${process.env.FACE_TOKEN || ''}`, 'x-face-machine': process.env.FACE_MACHINE || '' };
+const HUB = (process.env.ROBBY_HUB || 'http://localhost:4747').replace(/\/$/, '');
 const ID = crypto.randomUUID();
-const CWD = process.env.CLAUDE_PROJECT_DIR || process.cwd();
-const SESSION = process.env.CLAUDE_CODE_SESSION_ID || '';
-const FEELINGS = ['neutral', 'happy', 'laughing', 'excited', 'curious', 'surprised', 'confused', 'skeptical', 'worried', 'sad', 'oops', 'proud', 'wink', 'focused'];
+const HEADERS = { authorization: `Bearer ${process.env.ROBBY_TOKEN || ''}`, 'x-robby-machine': process.env.ROBBY_MACHINE || '', 'x-robby-bridge': ID, 'content-type': 'application/json', accept: 'application/json, text/event-stream' };
 
 const send = (msg) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...msg })}\n`);
 const log = (...a) => console.error('[robby]', ...a);
-
-const INSTRUCTIONS = [
-  'The user has a laptop nearby that acts as your face, voice, ears and eyes.',
-  'Messages like <channel source="robby">...</channel> are things they said out loud to it. They come through speech recognition, so expect mishearings, and check before doing anything destructive on the strength of one.',
-  'When a message came from the face, answer with the say tool in one to three short spoken sentences: no markdown, code, paths or URLs. Keep the details in the terminal.',
-  'You may also use say, sparingly, for news worth hearing from across the room: finished, stuck, or a question. Use look only when seeing would really help; it takes a webcam photo.',
-].join(' ');
-
-const emotion = { type: 'string', enum: FEELINGS, description: 'How you feel about it' };
-const TOOLS = [
-  { name: 'say', description: 'Say something out loud through the face on the user\'s laptop.', inputSchema: { type: 'object', properties: { text: { type: 'string', description: 'Plain spoken words' }, emotion }, required: ['text'] } },
-  { name: 'express', description: 'Change the expression on the face without speaking.', inputSchema: { type: 'object', properties: { emotion }, required: ['emotion'] } },
-  { name: 'look', description: 'Take one photo with the laptop\'s webcam. Works only while the user has the eyes switched on, and the face visibly blinks.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } },
-];
-
-async function post(path, body) {
-  const r = await fetch(`${HUB}/api/bridge/${path}`, { method: 'POST', headers: { ...HEADERS, 'content-type': 'application/json' }, body: JSON.stringify({ id: ID, ...body }), signal: AbortSignal.timeout(9000) });
-  if (!r.ok) throw new Error(r.status === 401 ? 'The face refused the token. Run connect.js again.' : `The face answered ${r.status}.`);
-  return r.json();
-}
 
 async function handle(m) {
   switch (m.method) {
     case 'initialize':
       return send({ id: m.id, result: {
-        protocolVersion: m.params.protocolVersion,
-        serverInfo: { name: 'robby', version: '0.1.0' },
-        instructions: INSTRUCTIONS,
+        protocolVersion: m.params.protocolVersion, serverInfo: { name: 'robby', version: '0.2.0' }, instructions: GUEST,
         capabilities: { tools: {}, experimental: { 'claude/channel': {}, 'claude/channel/permission': {} } },
       } });
     case 'notifications/initialized': return listen();
-    case 'ping': return send({ id: m.id, result: {} });
-    case 'tools/list': return send({ id: m.id, result: { tools: TOOLS } });
-    case 'tools/call': {
-      let result;
-      try {
-        const out = await post('tool', { name: m.params.name, args: m.params.arguments });
-        result = out.image ? { content: [{ type: 'image', data: out.image, mimeType: 'image/jpeg' }] } : { content: [{ type: 'text', text: out.text }], isError: !!out.isError };
-      } catch (e) { result = { content: [{ type: 'text', text: `Couldn't reach the face: ${e.message}` }], isError: true }; }
-      return send({ id: m.id, result });
-    }
     case 'notifications/claude/channel/permission_request':
-      return post('permission', m.params).catch((e) => log(e.message));
+      return fetch(`${HUB}/api/bridge/permission`, { method: 'POST', headers: HEADERS, body: JSON.stringify({ id: ID, ...m.params }) }).catch((e) => log(e.message));
   }
-  if (m.id !== undefined && m.method) send({ id: m.id, error: { code: -32601, message: `No method ${m.method}` } });
-  return undefined;
+  if (m.id === undefined || !m.method) return undefined;
+  try {
+    const r = await fetch(`${HUB}/mcp`, { method: 'POST', headers: HEADERS, body: JSON.stringify(m) });
+    if (!r.ok) throw new Error(r.status === 401 ? 'Robby refused the token. Run connect.js again.' : `Robby answered ${r.status}.`);
+    const text = await r.text(), line = text.split('\n').find((l) => l.startsWith('data: '));
+    return send(JSON.parse(line ? line.slice(6) : text));
+  } catch (e) {
+    const why = `Couldn't reach Robby: ${e.message}`;
+    return send(m.method === 'tools/call' ? { id: m.id, result: { content: [{ type: 'text', text: why }], isError: true } } : { id: m.id, error: { code: -32000, message: why } });
+  }
 }
 
 /** Hold a line open to the hub and pass on what it hears. Reconnects by itself. */
@@ -70,11 +44,11 @@ let listening = false;
 async function listen() {
   if (listening) return;
   listening = true;
+  const q = new URLSearchParams({ id: ID, cwd: process.env.CLAUDE_PROJECT_DIR || process.cwd(), session: process.env.CLAUDE_CODE_SESSION_ID || '' });
   for (let wait = 1000; ; wait = Math.min(wait * 2, 30e3)) {
     try {
-      const q = new URLSearchParams({ id: ID, cwd: CWD, session: SESSION });
       const r = await fetch(`${HUB}/api/bridge/stream?${q}`, { headers: HEADERS });
-      if (!r.ok) throw new Error(`hub answered ${r.status}`);
+      if (!r.ok) throw new Error(`answered ${r.status}`);
       wait = 1000;
       let buf = ''; const dec = new TextDecoder();
       for await (const c of r.body) {
@@ -82,7 +56,7 @@ async function listen() {
         const blocks = buf.split('\n\n'); buf = blocks.pop();
         for (const b of blocks) if (b.startsWith('data: ')) fromHub(JSON.parse(b.slice(6)));
       }
-    } catch (e) { log(`no hub at ${HUB} (${e.message}), trying again`); }
+    } catch (e) { log(`no Robby at ${HUB} (${e.message}), trying again`); }
     await new Promise((ok) => setTimeout(ok, wait));
   }
 }

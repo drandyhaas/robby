@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 190" font-family="Verdana,sans-serif" font-size="15" text-anchor="middle">
+<defs><g id="b" fill="none" stroke-width="5" stroke-linecap="round"><path d="M32 38q13-9 26 0M92 38q13-9 26 0"/></g><g id="e"><ellipse cx="45" cy="72" rx="18" ry="20"/><ellipse cx="105" cy="72" rx="18" ry="20"/></g><g id="p"><circle cx="45" cy="72" r="9"/><circle cx="105" cy="72" r="9"/></g></defs>
+<g transform="translate(0)"><path fill="#33244a" d="M0 0h150v190H0z"/><use href="#b" stroke="#b9a5dc"/>
+<path d="M28 74q17 12 34 0M88 74q17 12 34 0" fill="none" stroke="#b9a5dc" stroke-width="5" stroke-linecap="round"/>
+<path d="M48 118q27 12 54 0" fill="none" stroke="#b9a5dc" stroke-width="5" stroke-linecap="round"/><text x="75" y="166" fill="#b9a5dc">Asleep</text></g>
+<g transform="translate(150)"><path fill="#8cc8f5" d="M0 0h150v190H0z"/><use href="#b" stroke="#2a1533"/>
+<use href="#e" fill="#fff" stroke="#2a1533" stroke-width="4"/><use href="#p" x="0" y="0" fill="#2a1533"/>
+<path d="M48 118q27 12 54 0" fill="none" stroke="#2a1533" stroke-width="5" stroke-linecap="round"/><text x="75" y="166" fill="#2a1533">Here</text></g>
+<g transform="translate(300)"><path fill="#ffc94a" d="M0 0h150v190H0z"/><use href="#b" stroke="#2a1533"/>
+<use href="#e" fill="#fff" stroke="#2a1533" stroke-width="4"/><use href="#p" x="0" y="0" fill="#2a1533"/>
+<path d="M48 118q27 12 54 0" fill="none" stroke="#2a1533" stroke-width="5" stroke-linecap="round"/><text x="75" y="166" fill="#2a1533">Listening</text></g>
+<g transform="translate(450)"><path fill="#c7a6f5" d="M0 0h150v190H0z"/><use href="#b" stroke="#2a1533"/>
+<use href="#e" fill="#fff" stroke="#2a1533" stroke-width="4"/><use href="#p" x="5" y="-9" fill="#2a1533"/>
+<path d="M48 118q9-9 18 0t18 0t18 0" fill="none" stroke="#2a1533" stroke-width="5" stroke-linecap="round"/><text x="75" y="166" fill="#2a1533">Thinking</text></g>
+<g transform="translate(600)"><path fill="#f7a8cf" d="M0 0h150v190H0z"/><use href="#b" stroke="#2a1533"/>
+<use href="#e" fill="#fff" stroke="#2a1533" stroke-width="4"/><use href="#p" x="-7" y="4" fill="#2a1533"/>
+<path d="M48 118q27 12 54 0" fill="none" stroke="#2a1533" stroke-width="5" stroke-linecap="round"/><text x="75" y="166" fill="#2a1533">Working</text></g>
+<g transform="translate(750)"><path fill="#ff6242" d="M0 0h150v190H0z"/><use href="#b" stroke="#2a1533" y="-7"/>
+<use href="#e" fill="#fff" stroke="#2a1533" stroke-width="4"/><use href="#p" x="0" y="0" fill="#2a1533"/>
+<path d="M48 118q27 12 54 0" fill="none" stroke="#2a1533" stroke-width="5" stroke-linecap="round"/><text x="75" y="166" fill="#2a1533">Needs your OK</text></g>
+</svg>

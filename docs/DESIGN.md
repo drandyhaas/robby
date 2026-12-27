@@ -1,62 +1,77 @@
 # Design
 
-## The idea in one picture
+## Body, mind and memory
 
 ```
- old laptop                                            another machine
- ┌──────────────────────────┐                          ┌─────────────────────────┐
- │ browser: the face        │                          │ Claude Code session     │
- │  mic -> text             │   events   ┌──────────┐  │                         │
- │  text -> voice           │ <--------- │          │ <── web hooks: what it's   │
- │  webcam -> photo, gaze   │ ---------> │   hub    │  │   doing                 │
- │  face: colour + feeling  │  words     │          │ <─> bridge (MCP): say,     │
- └──────────────────────────┘            └────┬─────┘  │   look, hear, approve   │
-                                              │        └─────────────────────────┘
-                                         Claude (API or
-                                         Claude Code)
+ any old device with a browser        Robby's computer                 wherever Claude Code is
+ ┌───────────────────────────┐       ┌──────────────────────┐         ┌───────────────────────┐
+ │ body                      │       │ hub                  │         │ mind                  │
+ │  face, voice, ears, eyes  │ ----> │  memory: ~/Robby     │ ------> │  a Claude Code        │
+ │  reflexes: is it for me?  │ <---- │  which screen he's on│ <------ │  session with all     │
+ │  is now a good moment?    │       │  who may connect     │  (ssh)  │  its usual tools      │
+ └───────────────────────────┘       └──────────────────────┘         └───────────────────────┘
 ```
 
-The face is a web page because that is the one thing every old laptop can run. The hub is one Node process with no dependencies, so there is nothing to build or keep updated.
+The three can be one laptop or three machines.
 
-The same `web/` folder also runs with no hub at all, hosted as an artifact on claude.ai. There it asks Claude on your plan, speaks in a Claude voice, and uses claude.ai's dictation. It can't reach Claude Code sessions, because hosted pages may not connect to other machines.
+- **The body is a web page**, because that's the one thing every old device can run. It's plain JavaScript that browsers from about 2018 can read, draws at 30 frames a second on one canvas, and gives up sharpness before it gives up motion.
+- **The hub is one Node program with no dependencies.** It lives on Robby's own computer because his memories do.
+- **The mind is replaceable.** It reaches the body and the memories only through tools the hub serves, so a new session, another model or another computer is still Robby.
 
-## Choices
+## Reflexes and judgement
 
-**Colour for activity, features for emotion.** They are separate channels, so "working, and worried about it" is a state the face can show. Colour carries across a room when the features don't. Every state also has a word on screen, since colour alone isn't enough for everyone.
+Whether to speak is decided twice.
 
-**Feelings travel inside the text.** Claude writes `[curious] What's that?` and the page turns the tag into an expression, timed to the sentence being spoken. A tool call per expression would be slower and wouldn't work the same way in every brain.
+**On the device** (`web/manners.js`) are firm limits: was it said to him, is anyone talking, has he spoken unasked too recently, has he been hushed, is it late. **In Claude** (`web/persona.js`) is the judgement: what's going on, would they be glad to hear this, is it private.
 
-**The mouth is driven by spelling.** Browsers don't let a page hear their own speech engine, so lip shapes come from the letters, corrected by word timing where the engine reports it. It works with every voice, including muted.
+A remark reaches a room only if both agree. Everything Claude hears about comes with a short note on the moment: the time, how loud it is, who's about, what was overheard, how his last remark went down.
 
-**Take turns, for now.** Robby stops listening while he talks, because a laptop's microphone hears its own speakers. Tap to interrupt. Interrupting by voice needs echo cancellation we can control, so it waits for our own speech recognition.
+| Heard | What happens |
+|---|---|
+| His name, or a follow-up in a conversation | Goes to Claude as a request |
+| Might be for him | Goes to Claude, who usually answers `[quiet]` |
+| People talking to each other | Kept for five minutes as background |
+| A question nobody answered | After a pause, Claude may offer an answer |
 
-**One photo per thing you say, not a video feed.** A 640-pixel frame costs roughly 400 tokens. Old photos are dropped from the history. Following you with his eyes is done locally on a 48x36 image.
+## Being independent, safely
 
-**The blink is the shutter.** You can always tell when he looked.
+Every few minutes, when it's calm, Robby gets a moment of his own: sooner if something in the room has changed. He can look, listen, search the web, read, remember, and ask one question. If nobody answers, the gap before his next remark doubles.
 
-**Hooks first, bridge second.** Hooks are a stable part of Claude Code and need nothing installed on the other machine, but they can only answer when Claude Code calls. The bridge can speak up at any time, but depends on channels, which are a preview. Each works without the other.
+**What nobody asked for, he can't do.** The hub checks every tool call before Claude Code runs it. Unless someone has actually spoken to him, anything that would change something is refused, whatever the permission mode, and if the check can't be made the tool doesn't run. So a passing thought can't run a command, and neither can background chatter. What people do ask for still goes through Claude Code's own permissions, with a tap on the screen. Anyone who says his name can ask, so think about who's in the room before loosening those.
 
-**A tap to approve.** Speech recognition isn't reliable enough to turn a cough into permission to delete files.
+## Smaller choices
+
+- **Feelings travel inside the text.** Claude writes `[curious] What's that?` and the face changes as the words are spoken. A tool call for each would be slow.
+- **The mouth is driven by spelling.** Pages can't hear their own speech engine, so lip shapes come from the letters.
+- **The blink is the shutter.** You can always tell when he looked.
+- **Forgetting is real.** Tidying keeps old versions; being asked to forget removes them too.
+- **A tap to approve.** Speech recognition isn't reliable enough to turn a cough into permission.
+
+## What earlier projects taught us
+
+| Where | What we took from it |
+|---|---|
+| [embodied-claude](https://github.com/lifemate-ai/embodied-claude) gives Claude Code eyes, ears, a neck, a voice and long-term memory through separate MCP servers | A body as tools, memory that outlives a session, urges with limits, and a check outside the model before anything is said. It needs a camera, Python and often a GPU; we wanted a browser and nothing else |
+| [VisionClaude](https://github.com/mrdulasolutions/visionclaude) links an iPhone app or smart glasses to a Claude Code session through a channel | Confirms the channel route. We made it work without an app |
+| [Reachy Mini's conversation app](https://github.com/pollen-robotics/reachy_mini_conversation_app) | A way to choose to do nothing. Holding still while someone speaks. Next: turning the voice down, not off, when someone might be interrupting |
+| [Speak or Stay Silent](https://arxiv.org/abs/2603.11409) (2026) tested language models on when to speak in a group | They strongly favour speaking, and repeating the instructions hardly helped. That's why the limits are on the device. Being mentioned but not addressed is the hard case, so it's treated separately |
+| [Inner Thoughts](https://arxiv.org/abs/2501.00383) (CHI 2025) | Reasons to speak: relevant, new, wanted, timely. Look for reasons not to as well |
+| [157 robot faces](https://spectrum.ieee.org/what-people-see-in-157-robot-faces) (HRI 2018) | Keep the mouth and pupils: faces without them were liked and trusted less. Brows read as intelligent. Blush divides people, so he mostly lost his. Irises were liked, so he gained some |
+| [Response delay study](https://arxiv.org/abs/2507.22352) (CUI 2025) | Waits over four seconds feel bad, and natural fillers help. He looks up, thinks, and at 3.5 seconds says so |
+| Studies of [agents moving between bodies](https://arxiv.org/abs/2007.05801) | People trust an agent more when both its identity and what it knows come along. So he moves whole |
+| Research on [what robots should disclose](https://www.frontiersin.org/articles/10.3389/frobt.2023.1236733), and later work citing it | Share less when outsiders are present, or only when asked. In company he says there's news, not what it is |
+| [Anki, Jibo and Kuri](https://spectrum.ieee.org/anki-jibo-and-kuri-what-we-can-learn-from-social-robotics-failures) | Charm wears off. Being useful, and changing over time, is what lasts |
 
 ## Limits worth knowing
 
-- Browsers allow the camera and microphone only on `localhost` or HTTPS. That's why the hub normally runs on the laptop. If the laptop can't run Node, run the hub elsewhere and bring it over with `ssh -L 4747:localhost:4747 that-machine`.
-- The Claude phone app gives pages no microphone or live camera. There, Eyes takes a photo with the phone's own camera, and the keyboard's mic key does the listening.
-- Claude Code needs 4 GB of memory and Windows 10 (1809), macOS 13, Ubuntu 20.04 or newer. On anything older, use the `api` brain, or put a light Linux on it.
-- Session start can't trigger a web hook, so a session without the bridge appears at its first prompt.
-- If the laptop is off and reached with `--lan`, each hook can wait up to its two-second timeout. Through a tunnel it fails at once.
-- Two sessions in the same folder on the same machine are told apart only if Claude Code gives the bridge its session id.
+- He stops listening while he talks, because a laptop hears its own speakers. Tap to interrupt.
+- He can't tell voices apart, so "several people" comes from what Claude sees and from how the talk goes.
+- Speech recognition needs Chrome, Edge, Safari, or a recent Firefox on a computer. Elsewhere, use the keyboard's mic key.
+- Claude Code needs 4 GB of memory and Windows 10 (1809), macOS 13, Ubuntu 20.04 or newer. On an older machine, use `--on`.
+- Two people asking for different things at once will be heard as one conversation.
 
 ## Next
 
-1. Live with it on the real laptop: which voices are bearable, how long the pauses feel, whether the pause length (1.1 s) suits how you talk.
-2. Better hearing: whisper.cpp behind the hub, so it's private, works in every browser, and allows interrupting by voice.
-3. Better voice: Piper behind the hub, same reason.
-4. Notice things: someone arriving, or something being held up, without being asked.
-5. Remember people and conversations between runs, if wanted.
-
-## Open questions
-
-- Should Robby on the laptop be able to *do* things (search the web, run commands), or only talk?
-- When several sessions are busy, should he show the most urgent (now), or cycle?
-- How chatty should he be about other sessions: only when finished or stuck (now), or a running commentary?
+1. **Better ears.** Whisper on the hub: private, the same in every browser, able to tell people apart, and able to hear someone over his own voice.
+2. **Movement.** The hub would serve a `move` tool, off unless a motor board answers. Every move has a time limit and stops if the connection drops, as embodied-claude's robot base does. A page can drive motors over USB or Bluetooth in Chrome, and on any phone at all by [blinking a corner of the screen at light sensors](https://hackaday.io/project/184720-web-smart-phone-screen-blink-bot/details).
+3. **Recognising people**, only those who want him to.

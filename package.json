@@ -1,8 +1,8 @@
 {
   "name": "robby",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "A face, voice, ears and eyes for Claude, for any old laptop with a browser",
+  "description": "A small robot body for Claude Code: a face, voice, ears, eyes, manners and a memory",
   "type": "module",
   "engines": { "node": ">=18" },
   "bin": { "robby": "hub/server.js" },

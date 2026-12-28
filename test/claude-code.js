@@ -29,6 +29,8 @@ let bad = 0;
 const check = (name, ok) => { console.log(`${ok ? 'ok    ' : 'FAILED'} ${name}`); if (!ok) bad++; };
 try {
   check('answers', (await turn('hello', 'reply')).some((e) => e.type === 'text'));
+  const asked = api.seen.filter((b) => b.stream).pop(), got = `${asked.model}, ${(asked.output_config || {}).effort}`;
+  check(`thinks with Sonnet 5.6 at medium effort (${got})`, got === 'claude-sonnet-5-6, medium');
   check('asks before running a command, and runs it on a yes', (await turn('RUN: touch asked', 'reply')).some((e) => e.type === 'permission') && fs.existsSync(path.join(work, 'asked')));
   check('can\'t run anything nobody asked for', !(await turn('RUN: touch sneaky', 'own')).some((e) => e.type === 'permission') && !fs.existsSync(path.join(work, 'sneaky')));
   await turn('CALL: mcp__robby__remember {"text":"The kettle whistles in B flat","about":"kettle"}', 'own');

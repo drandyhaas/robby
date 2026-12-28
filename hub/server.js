@@ -93,7 +93,8 @@ function pickMind() {
   if (args.demo || !has) return new DemoMind({ on: toBody });
   return new ClaudeCodeMind({
     port: PORT, token: access.token, memory, on: toBody, host,
-    model: typeof args.model === 'string' ? args.model : '', mode: typeof args['permission-mode'] === 'string' ? args['permission-mode'] : '',
+    model: typeof args.model === 'string' ? args.model : undefined, effort: typeof args.effort === 'string' ? args.effort : undefined,
+    mode: typeof args['permission-mode'] === 'string' ? args['permission-mode'] : '',
     folder: typeof args.folder === 'string' ? args.folder : host ? '' : process.cwd(),
   });
 }
@@ -241,7 +242,8 @@ function HELP() {
 
   --on user@computer       think with Claude Code on another computer, over ssh
   --folder DIR             where Claude Code works (default: the folder you're in)
-  --model NAME             which Claude model to use
+  --model NAME             which Claude model to use (default: claude-sonnet-5-6)
+  --effort LEVEL           low, medium, high, xhigh or max (default: medium). Less is quicker
   --permission-mode MODE   passed to Claude Code (default: ask on Robby's screen)
   --home DIR               his memories and personality (default: $ROBBY_HOME or ~/Robby)
   --lan                    let phones and tablets on your network be his face

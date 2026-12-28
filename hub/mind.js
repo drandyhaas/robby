@@ -13,11 +13,12 @@ export const harmless = (tool) => LOOKING.test(tool || '');
 const quote = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
 
 export class ClaudeCodeMind {
-  constructor({ port, token, memory, on, model, mode, folder, host }) {
-    Object.assign(this, { port, token, memory, on, model, mode, folder, host });
+  /** Quick enough to talk with, and clever enough to be worth talking to. */
+  constructor({ port, token, memory, on, model = 'claude-sonnet-5-6', effort = 'medium', mode, folder, host }) {
+    Object.assign(this, { port, token, memory, on, model, effort, mode, folder, host });
     this.asked = false; this.busy = false;
     this.name = host ? `Claude Code on ${host}` : 'Claude Code on this computer';
-    this.note = `${this.name}, in ${folder || 'its home folder'}`;
+    this.note = `${this.name}, in ${folder || 'its home folder'}, using ${model} at ${effort} effort`;
   }
 
   start() {
@@ -33,7 +34,7 @@ export class ClaudeCodeMind {
       '--disallowedTools', 'AskUserQuestion',
       // Checked before every tool, whatever the permission mode. If the check can't be made, the tool doesn't run.
       '--settings', JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ type: 'http', url: `${url}/may`, headers, timeout: 10, onFailure: 'block' }] }] } })];
-    if (this.model) args.push('--model', this.model);
+    args.push('--model', this.model, '--effort', this.effort);
     if (this.mode) args.push('--permission-mode', this.mode);
     if (this.session) args.push('--resume', this.session); else args.push('--session-id', (this.session = crypto.randomUUID()));
 

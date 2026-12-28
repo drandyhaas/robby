@@ -97,7 +97,7 @@ A new session starts with his personality, the house rules, what he knows and th
 
 ## What it costs
 
-He uses your Claude plan through Claude Code, like any session. Each thing you say is a turn, and so is each moment of his own: about five an hour on the normal setting, more when the room keeps changing, never more than 40 a day, and none with exploring switched off.
+He uses your Claude plan through Claude Code, like any session. He thinks with Sonnet 5.6 at medium effort, because a conversation needs quick answers. That needs Claude Code 2.1.354 or newer (`claude update`). `--model claude-opus-5-6` or `--effort high` makes him slower and more thorough. Each thing you say is a turn, and so is each moment of his own: about five an hour on the normal setting, more when the room keeps changing, never more than 40 a day, and none with exploring switched off.
 
 ## Your terminal sessions
 

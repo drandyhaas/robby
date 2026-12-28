@@ -10,11 +10,12 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { Access, isLocal } from './access.js';
+import { Access, isLocal, isSecure } from './access.js';
 import { certFor } from './cert.js';
 import { Memory } from './memory.js';
 import { ClaudeCodeMind, DemoMind } from './mind.js';
 import { Sessions, describeTool } from './sessions.js';
+import { SignIn } from './signin.js';
 import { callTool, toolsFor } from './tools.js';
 import { GUEST } from '../web/persona.js';
 
@@ -23,7 +24,9 @@ const args = parseArgs(process.argv.slice(2));
 if (args.help) { console.log(HELP()); process.exit(0); }
 
 const PORT = Number(args.port || 4747);
-const HOME = path.resolve(typeof args.home === 'string' ? args.home : path.join(os.homedir(), 'Robby'));
+const HOME = path.resolve(typeof args.home === 'string' ? args.home : process.env.ROBBY_HOME || path.join(os.homedir(), 'Robby'));
+// In a GitHub codespace nobody sits at this computer: every screen comes in through its web address.
+const CLOUD = process.env.CODESPACES === 'true' && `https://${process.env.CODESPACE_NAME}-${PORT}.${process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN || 'app.github.dev'}`;
 const memory = new Memory(HOME);
 const settings = path.join(HOME, '.settings'); fs.mkdirSync(settings, { recursive: true, mode: 0o700 });
 const access = new Access(path.join(settings, 'access.json'));
@@ -81,6 +84,8 @@ const sessions = new Sessions({
 });
 const mind = pickMind();
 sessions.ignore = (id) => id === mind.session;
+const signin = new SignIn({ done: () => mind.fresh() });
+const needsSignIn = () => (mind instanceof ClaudeCodeMind && !mind.host ? signin.check() : false);
 
 function pickMind() {
   const host = typeof args.on === 'string' ? args.on : '';
@@ -137,7 +142,7 @@ async function handle(req, res) {
     if (req.method === 'POST' && url.pathname === '/api/pair') {
       const ok = access.pair(req, (await readJson(req)).code);
       if (ok) console.log(`  A new screen has joined. The code for the next one is ${access.code}`);
-      return json(res, ok ? 200 : 403, ok ? { ok } : { error: 'That isn\'t the code.' }, ok ? { 'set-cookie': access.cookie(!!req.socket.encrypted) } : {});
+      return json(res, ok ? 200 : 403, ok ? { ok } : { error: 'That isn\'t the code.' }, ok ? { 'set-cookie': access.cookie(isSecure(req)) } : {});
     }
     if (/^\/(api\/|hook$|mcp$|may$)/.test(url.pathname)) {
       if (!access.allowed(req)) return json(res, 401, { app: 'robby', pair: true, error: 'This screen hasn\'t been introduced yet.' });
@@ -155,7 +160,7 @@ function page(req, res, url) {
   const name = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname.slice(1)), file = path.join(WEB, name);
   if (!file.startsWith(WEB + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return json(res, 404, { error: 'No such page' });
   const head = { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' };
-  if (name === 'index.html' && isLocal(req)) head['set-cookie'] = access.cookie(false);
+  if (name === 'index.html' && !CLOUD && isLocal(req)) head['set-cookie'] = access.cookie(false);
   res.writeHead(200, head);
   return fs.createReadStream(file).pipe(res);
 }
@@ -164,7 +169,9 @@ async function api(req, res, url) {
   const ok = () => json(res, 200, { ok: true });
   switch (`${req.method} ${url.pathname}`) {
     // from a screen
-    case 'GET /api/hello': return json(res, 200, { app: 'robby', mind: mind.name, note: mind.note });
+    case 'GET /api/hello': return json(res, 200, { app: 'robby', mind: mind.name, note: mind.note, signin: await needsSignIn() });
+    case 'POST /api/signin': return json(res, 200, { link: await signin.begin() });
+    case 'POST /api/signin/code': await signin.finish((await readJson(req)).code); return ok();
     case 'GET /api/events': {
       const id = url.searchParams.get('body') || 'screen';
       stream(req, res, () => { if (screens.get(id) === res) { screens.delete(id); if (active === id) { active = null; if (screens.size) moveTo([...screens.keys()].pop()); } } });
@@ -176,6 +183,8 @@ async function api(req, res, url) {
     case 'POST /api/tell': {
       const b = await readJson(req);
       if (b.to && b.to !== 'self') return json(res, 200, sessions.relay(b.to, b.text, b.note));
+      // A codespace dozes off when its terminal has been quiet for a while. Being spoken to counts as company.
+      if (CLOUD && b.how === 'reply') console.log(`  ${new Date().toISOString().slice(11, 16)} UTC  someone spoke to him`);
       mind.tell(b); return ok();
     }
     case 'POST /api/stop': mind.stop(); return ok();
@@ -234,7 +243,7 @@ function HELP() {
   --folder DIR             where Claude Code works (default: the folder you're in)
   --model NAME             which Claude model to use
   --permission-mode MODE   passed to Claude Code (default: ask on Robby's screen)
-  --home DIR               his memories and personality (default: ~/Robby)
+  --home DIR               his memories and personality (default: $ROBBY_HOME or ~/Robby)
   --lan                    let phones and tablets on your network be his face
   --port N                 default 4747
   --demo                   scripted replies, no Claude`;
@@ -242,12 +251,13 @@ function HELP() {
 
 const lanIps = Object.values(os.networkInterfaces()).flat().filter((n) => n && n.family === 'IPv4' && !n.internal).map((n) => n.address);
 const server = http.createServer(handle);
-server.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is busy. Is Robby already running? Try --port 4750.` : e.message); process.exit(1); });
+server.on('error', (e) => { console.error(e.code !== 'EADDRINUSE' ? e.message : CLOUD ? `\n  Robby is already up, in another terminal here. He's at ${CLOUD}\n` : `Port ${PORT} is busy. Is Robby already running? Try --port 4750.`); process.exit(1); });
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`\n  Robby is at       http://localhost:${PORT}`);
+  console.log(`\n  Robby is at       ${CLOUD || `http://localhost:${PORT}`}`);
+  if (CLOUD) console.log(`  Code to type in   ${access.code}`);
   console.log(`  Thinking with     ${mind.note}`);
   console.log(`  Memories in       ${HOME}`);
-  if (!args.lan) console.log('\n  To use a phone or tablet as his face, start again with --lan.');
+  if (!args.lan && !CLOUD) console.log(`\n  To use a phone or tablet as his face, start again with --lan.\n  Coming in through a tunnel, such as Tailscale? The code is ${access.code}`);
   if (args.connect) console.log(`\n  To let him watch your terminal sessions, run this where they run, from this repo:\n    node bridge/connect.js http://localhost:${PORT} ${access.token}`);
   console.log('');
 });
@@ -259,4 +269,4 @@ if (args.lan) {
     console.log(`  Code to type in   ${access.code}\n  The phone will warn about the certificate once, because Robby made his own.\n`);
   });
 }
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { mind.close(); process.exit(0); });
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { mind.close(); signin.cancel(); process.exit(0); });

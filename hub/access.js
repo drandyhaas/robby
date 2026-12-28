@@ -30,11 +30,23 @@ export class Access {
   }
 }
 
-/** This computer, by a local name too, which defeats DNS rebinding. */
+/**
+ * This computer, by a local name too, which defeats DNS rebinding. A tunnel or a cloud computer's web
+ * address also arrives from here, but it says it was forwarded, and whoever is behind it needs the code.
+ */
 export function isLocal(req) {
-  return /^(::1|127\.|::ffff:127\.)/.test(req.socket.remoteAddress || '') && /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(req.headers.host || '');
+  return !forwarded(req) && /^(::1|127\.|::ffff:127\.)/.test(req.socket.remoteAddress || '') && /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(req.headers.host || '');
 }
-function ownPage(req) { const o = req.headers.origin; return !o || o === `http://${req.headers.host}` || o === `https://${req.headers.host}`; }
+export const isSecure = (req) => !!req.socket.encrypted || /^https/i.test(req.headers['x-forwarded-proto'] || '');
+const forwarded = (req) => ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto'].some((h) => h in req.headers);
+
+/** Is this from a page Robby served? Behind a tunnel, his address may be in another header, or the tunnel may call him localhost. */
+function ownPage(req) {
+  const from = req.headers.origin; if (!from) return true;
+  const hosts = [req.headers.host];
+  if (forwarded(req)) hosts.push(req.headers['x-forwarded-host'], `localhost:${req.socket.localPort}`);
+  return hosts.some((h) => h && (from === `http://${h}` || from === `https://${h}`));
+}
 function same(a, b) { const x = Buffer.from(String(a)), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); }
 function load(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')).token; } catch (e) { /* first run */ }

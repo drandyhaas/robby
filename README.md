@@ -27,7 +27,16 @@ Open http://localhost:4747 in Chrome, Edge or Safari and tap his face. He'll ask
 node robby/hub/server.js --on you@big-computer --folder projects/garden
 ```
 
-**A phone or tablet as his face:** add `--lan`. He prints an address and a six-digit code to type in. The browser will warn you about the certificate the first time, because he made his own; phones only allow the camera and microphone on secure pages. If you use [Tailscale](https://tailscale.com), `tailscale serve 4747` does the same with no warning, and he prints the code for that too.
+**A phone or tablet as his face:** add `--lan`. He prints an address and a six-digit code to type in. The browser will warn you about the certificate the first time, because he made his own; phones only allow the camera and microphone on secure pages.
+
+**A phone as his face, and Claude Code on any computer on your [Tailscale](https://tailscale.com) network:** this works away from home too, with no certificate warning. On the computer with Claude Code:
+
+```
+node robby/hub/server.js
+tailscale serve --bg 4747
+```
+
+Open the `https://` address the second line prints in Chrome or Safari on the phone, and type the code the first one prints. Only devices on your tailnet can reach it. The address survives a restart, but Robby has to be started again. `tailscale serve reset` removes it. On a Mac, start him with `caffeinate -i` in front so he isn't cut off when it idles, and leave the lid open. If the Mac says there's no `tailscale` command, use `/Applications/Tailscale.app/Contents/MacOS/Tailscale`. His memories are kept on that computer.
 
 He's on one screen at a time. Tap his face on another and he moves there.
 

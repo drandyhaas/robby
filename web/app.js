@@ -61,7 +61,8 @@ function refresh() {
   document.body.dataset.activity = act;
   const s = watched();
   if (!now.how && !now.speaking && s && s.emotion && s.activity !== 'idle' && !now.preview) face.setEmotion(s.emotion);
-  $('status').textContent = now.note || detail || WORDS[act];
+  const joining = !$('pair').hidden || !$('signin').hidden;
+  $('status').textContent = now.note || (joining ? 'Nearly there' : detail || WORDS[act]);
   $('mic').setAttribute('aria-pressed', String(now.wantEars));
   $('eye').setAttribute('aria-pressed', String(eyes.on || !!now.still));
   $('spk').setAttribute('aria-pressed', String(voice !== silent));
@@ -71,7 +72,7 @@ function refresh() {
 /** The face fills whatever the words leave free. */
 function makeRoom() {
   const words = $('said').textContent || $('heard').textContent;
-  const floor = !$('pair').hidden ? $('pair') : !$('ask').hidden ? $('ask') : words ? $('captions') : $('dock');
+  const floor = !$('pair').hidden ? $('pair') : !$('signin').hidden ? $('signin') : !$('ask').hidden ? $('ask') : words ? $('captions') : $('dock');
   const above = window.innerHeight > window.innerWidth && !$('sight').hidden ? $('sight') : $('status');
   face.setRoom(above.getBoundingClientRect().bottom, floor.getBoundingClientRect().top);
 }
@@ -130,6 +131,7 @@ function failed(err) {
   stream.end(); rest();
   face.setEmotion('worried'); relax(8000);
   const code = err && err.code;
+  if (mind && mind.kind === 'hub' && /log ?in|sign(ed)? in|authenticat|oauth/i.test((err && err.message) || '')) fetch('api/hello').then((r) => r.json()).then((i) => { if (i.signin) askToSignIn(); }).catch(() => {});
   note(code === 'not_granted' ? 'You\'ll need to allow this page to ask Claude' : code === 'rate_limited' ? 'I need a short break. Try me again in a minute' : (err && err.message) || 'Something went wrong. Try again', 9000);
 }
 
@@ -454,8 +456,9 @@ const ready = (async () => {
   } else if (location.protocol.indexOf('http') === 0) {
     const r = await fetch('api/hello').catch(() => null), info = r && (await r.json().catch(() => null));
     if (info && info.app === 'robby') {
-      if (info.pair) { $('pair').hidden = false; $('dock').hidden = true; makeRoom(); return new Promise(() => {}); }
+      if (info.pair) { $('pair').hidden = false; $('dock').hidden = true; refresh(); return new Promise(() => {}); }
       $('mind-note').textContent = `Thinking with ${info.note.replace(/\.$/, '')}.`;
+      if (info.signin) askToSignIn();
       return new HubMind(info, ME, onMind);
     }
   }
@@ -493,6 +496,9 @@ wire(silent);
 $('stage').onclick = () => {
   now.preview = null; markPreview();
   if (!$('pair').hidden) { $('code').focus(); return; }
+  if (!$('signin').hidden) return;
+  // GitHub asks who you are again every few hours, and can only do that on a fresh page.
+  if (now.offline && /\.app\.github\.dev$/.test(location.hostname)) { location.reload(); return; }
   if (!now.here) { now.here = true; if (mind) mind.here(); }
   if (!now.awake) { wake(); openUp(); return; }
   if (now.speaking || now.how === 'reply') { halt(); settle(); refresh(); return; }
@@ -527,6 +533,25 @@ $('pair').onsubmit = async (e) => {
   const r = await fetch('api/pair', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: $('code').value }) }).catch(() => null);
   if (r && r.ok) location.reload(); else { $('code').value = ''; note(r ? 'That isn\'t the code. Check the window where Robby is running' : 'I can\'t reach home', 7000); }
 };
+
+/** Claude Code on his computer has no account yet. Its own sign-in runs there; the link and the code pass through here. */
+async function askToSignIn() {
+  $('signin').hidden = false; $('dock').hidden = true;
+  $('signin-link').removeAttribute('href');
+  refresh();
+  try { $('signin-link').href = (await send('api/signin')).link; } catch (err) { note(err.message, 9000); }
+}
+$('signin').onsubmit = async (e) => {
+  e.preventDefault();
+  note('Checking with Claude', 45e3);
+  try { await send('api/signin/code', { code: $('signin-code').value }); location.reload(); } catch (err) { $('signin-code').value = ''; await askToSignIn(); note(err.message, 9000); }
+};
+async function send(path, data) {
+  const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data || {}) }).catch(() => null);
+  const out = r && (await r.json().catch(() => null));
+  if (!r || !r.ok) throw new Error((out && out.error) || 'I can\'t reach home');
+  return out;
+}
 $('more').onclick = () => { const open = $('panel').hidden; $('panel').hidden = !open; $('more').setAttribute('aria-expanded', String(open)); if (open) $('close').focus(); };
 $('close').onclick = () => { $('panel').hidden = true; $('more').setAttribute('aria-expanded', 'false'); now.preview = null; markPreview(); refresh(); $('more').focus(); };
 $('talk').onchange = () => change({ talk: $('talk').value });

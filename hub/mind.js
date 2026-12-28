@@ -92,6 +92,8 @@ export class ClaudeCodeMind {
     this.proc.stdin.write(`${JSON.stringify({ type: 'control_request', request_id: `stop-${Date.now()}`, request: { subtype: 'interrupt' } })}\n`);
   }
   close() { if (this.proc) this.proc.kill(); }
+  /** Start over with the next message, after signing in. */
+  fresh() { const old = this.proc; this.proc = null; this.session = null; this.busy = false; this.asked = false; if (old) old.kill(); }
 }
 
 /** Scripted, so the body can be tried without an account. */

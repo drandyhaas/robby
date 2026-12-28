@@ -48,6 +48,9 @@ Every few minutes, when it's calm, Robby gets a moment of his own: sooner if som
 - **The blink is the shutter.** You can always tell when he looked.
 - **Forgetting is real.** Tidying keeps old versions; being asked to forget removes them too.
 - **A tap to approve.** Speech recognition isn't reliable enough to turn a cough into permission.
+- **His home can be in the cloud, but not in a Claude Code cloud session.** Those pause a few minutes after the last message, and nothing outside can connect in, so there'd be nobody to hear a phone. A GitHub codespace is a whole computer with a private web address, so the same hub runs there unchanged.
+- **Forwarded means a stranger.** A tunnel's visitors look as if they come from this computer. Anything that says it was forwarded, and everything in a codespace, needs the six-digit code.
+- **Signing in from his screen.** The hub runs `claude auth login` and passes the link out and the code back, because pasting into a terminal on a phone is miserable. The hub keeps neither.
 
 ## What earlier projects taught us
 

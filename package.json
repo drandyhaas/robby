@@ -8,6 +8,6 @@
   "bin": { "robby": "hub/server.js" },
   "scripts": {
     "start": "node hub/server.js",
-    "test": "node --test test/robby.test.js"
+    "test": "node --test test/robby.test.js test/away.test.js"
   }
 }

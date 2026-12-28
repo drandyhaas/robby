@@ -27,11 +27,29 @@ Open http://localhost:4747 in Chrome, Edge or Safari and tap his face. He'll ask
 node robby/hub/server.js --on you@big-computer --folder projects/garden
 ```
 
-**A phone or tablet as his face:** add `--lan`. He prints an address and a six-digit code to type in. The browser will warn you about the certificate the first time, because he made his own; phones only allow the camera and microphone on secure pages. If you use [Tailscale](https://tailscale.com), `tailscale serve 4747` does the same with no warning.
+**A phone or tablet as his face:** add `--lan`. He prints an address and a six-digit code to type in. The browser will warn you about the certificate the first time, because he made his own; phones only allow the camera and microphone on secure pages. If you use [Tailscale](https://tailscale.com), `tailscale serve 4747` does the same with no warning, and he prints the code for that too.
 
 He's on one screen at a time. Tap his face on another and he moves there.
 
 `node robby/hub/server.js --help` lists the rest. To make him the only thing on a laptop: `google-chrome --app=http://localhost:4747 --start-fullscreen`
+
+## All of him in the cloud, and your phone as his face
+
+No computer of your own needed. His home and Claude Code run in a [GitHub codespace](https://docs.github.com/en/codespaces), and your phone's browser is his face. Use Chrome or Safari, not a page inside another app, so he can have the camera and microphone.
+
+1. Open [codespaces.new/drandyhaas/robby](https://codespaces.new/drandyhaas/robby?quickstart=1) and create the codespace. The first time takes a few minutes.
+2. He starts in the terminal at the bottom, and prints his address and a six-digit code. If nothing starts, type `npm start` there.
+3. Open the address, type the code, and sign in to Claude when he asks. Then tap his face.
+
+Worth knowing:
+
+- **Keep his memories.** They live in the codespace, in `/workspaces/robby-memories`, and GitHub deletes a codespace that goes unused for 30 days. At [github.com/codespaces](https://github.com/codespaces), open its menu and choose **Keep codespace**. To move him to a computer of his own later, copy that folder there as `~/Robby`.
+- **He dozes off** after about half an hour with nobody talking to him. Open the first link again to wake the codespace; his address and your sign-in stay the same.
+- **It has a monthly limit.** GitHub's free plan includes 120 core hours, and the smallest codespace has two cores, so about 60 hours awake. Stop it when you're done.
+- **Leave the port private**, as it starts out. Then only your GitHub account can open his address, and the code is a second lock.
+- If he says he can't reach home, tap him. GitHub asks you to prove who you are every few hours, and that needs a fresh page.
+
+A Claude Code session on claude.ai can't do this job: it pauses a few minutes after its last message, and nothing outside can connect to it.
 
 ## Living with him
 

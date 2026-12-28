@@ -1,0 +1,19 @@
+// Robby in a GitHub codespace: a computer in the cloud, with your phone as his face.
+// Anything outside /workspaces is lost when a codespace is rebuilt, so his memories and
+// Claude Code's sign-in are kept there, beside this repo and never inside it.
+{
+  "name": "Robby",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {},
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {}
+  },
+  "containerEnv": {
+    "ROBBY_HOME": "/workspaces/robby-memories",
+    "CLAUDE_CONFIG_DIR": "/workspaces/claude-settings"
+  },
+  "onCreateCommand": "sudo install -d -m 700 -o $(id -u) -g $(id -g) /workspaces/robby-memories /workspaces/claude-settings",
+  "forwardPorts": [4747],
+  "portsAttributes": { "4747": { "label": "Robby", "onAutoForward": "notify" } },
+  "postAttachCommand": "npm start"
+}

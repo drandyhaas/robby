@@ -168,7 +168,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(f, what, ms = 8000) { const t = Date.now(); for (;;) { const v = f(); if (v) return v; if (Date.now() - t > ms) throw new Error(`timed out: ${what}`); await wait(25); } }
 async function hub(t, port) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'robby-'));
-  const p = spawn(process.execPath, [path.join(root, 'hub/server.js'), '--port', String(port), '--home', home, '--demo'], { env: { ...process.env, ROBBY_TOKEN: 'secret' } });
+  const p = spawn(process.execPath, [path.join(root, 'hub/server.js'), '--port', String(port), '--home', home, '--demo'], { env: { ...process.env, CODESPACES: '', ROBBY_TOKEN: 'secret' } });
   t.after(() => p.kill());
   await new Promise((ok) => p.stdout.once('data', ok));
   const base = `http://localhost:${port}`, h = { authorization: 'Bearer secret', 'content-type': 'application/json' };
